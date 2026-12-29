@@ -18,8 +18,8 @@ jobs:
           xcodebuild -version
           gh release download assets-v1 -p assets.zip
           echo '2208fdb564a5f4c8aad68b0d82e99feacc4f3dba17b56ef32f0c3180303972d1  assets.zip' | shasum -a 256 -c -
-          unzip -qo project.zip
-          unzip -qo assets.zip -d game
+          python3 -m zipfile -e project.zip .
+          python3 -m zipfile -e assets.zip game
           url=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable
           curl -fsSL --retry 3 "${url}_macos.universal.zip" -o editor.zip
           unzip -q editor.zip
@@ -47,4 +47,5 @@ jobs:
           name: NightShift-iPad
           path: NightShift.ipa
           compression-level: 0
+
 
