@@ -1,0 +1,50 @@
+name: iPad unsigned
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  ipad:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+          gh release download assets-v1 -p assets.zip
+          echo '2208fdb564a5f4c8aad68b0d82e99feacc4f3dba17b56ef32f0c3180303972d1  assets.zip' | shasum -a 256 -c -
+          unzip -qo project.zip
+          unzip -qo assets.zip -d game
+          url=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable
+          curl -fsSL --retry 3 "${url}_macos.universal.zip" -o editor.zip
+          unzip -q editor.zip
+          curl -fsSL --retry 3 "${url}_export_templates.tpz" -o t.zip
+          dest="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
+          mkdir -p "$dest" out
+          unzip -jo t.zip templates/ios.zip templates/version.txt -d "$dest"
+          godot="$PWD/Godot.app/Contents/MacOS/Godot"
+          "$godot" --headless --path game --import > import.log 2>&1 || { tail -60 import.log; exit 1; }
+          "$godot" --headless --path game --export-release iOS "$PWD/out/NightShift.ipa" > export.log 2>&1 || { tail -60 export.log; exit 1; }
+          ls -la out
+      - name: Compile
+        run: |
+          set -eo pipefail
+          xcodebuild -project out/NightShift.xcodeproj -scheme NightShift -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/Derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" TARGETED_DEVICE_FAMILY=2 IPHONEOS_DEPLOYMENT_TARGET=17.0 build > build.log 2>&1 || { grep -i 'error:' build.log | tail -20; tail -20 build.log; exit 1; }
+          mkdir Payload
+          cp -R Derived/Build/Products/Release-iphoneos/NightShift.app Payload/
+          test -f Payload/NightShift.app/NightShift
+          find Payload -name '*.pck' -size +180M | grep .
+          ! find Payload -name _CodeSignature -o -name embedded.mobileprovision | grep .
+          zip -qry NightShift.ipa Payload
+          shasum -a 256 NightShift.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightShift-iPad
+          path: NightShift.ipa
+          compression-level: 0
+
